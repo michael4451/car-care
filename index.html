@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Car Care</title>
+  <meta name="theme-color" content="#0f172a">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="icon.svg" alt="" width="28" height="28">
+      <div>
+        <div class="brand-title" id="carTitle">Car Care</div>
+        <div class="brand-sub" id="carSub"></div>
+      </div>
+    </div>
+    <button class="btn ghost small" id="odoBtn" title="Update odometer">🧭 <span id="odoTop"></span></button>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button data-view="home" class="active"><span>🏠</span>Home</button>
+    <button data-view="maint"><span>🔧</span>Service</button>
+    <button data-view="issues"><span>🩹</span>Fix</button>
+    <button data-view="check"><span>✅</span>Check</button>
+    <button data-view="battery"><span>🔋</span>EV</button>
+    <button data-view="log"><span>📒</span>Log</button>
+    <button data-view="info"><span>📘</span>Info</button>
+    <button data-view="settings"><span>⚙️</span>Car</button>
+  </nav>
+
+  <main id="view"></main>
+
+  <dialog id="modal">
+    <form method="dialog" id="modalForm">
+      <h3 id="modalTitle"></h3>
+      <div id="modalBody"></div>
+      <div class="modal-actions">
+        <button value="cancel" class="btn ghost" formnovalidate>Cancel</button>
+        <button value="ok" class="btn primary" id="modalOk">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
