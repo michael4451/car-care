@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { PARTS, CATEGORIES, FLOWS } from './parts-info.js?v=11';
-import { buildLeafBody, AXLE_SHIFT } from './body3d.js?v=11';
-import * as Custom from './custombody.js?v=11';
+import { PARTS, CATEGORIES, FLOWS } from './parts-info.js?v=12';
+import { buildLeafBody, AXLE_SHIFT } from './body3d.js?v=12';
+import * as Custom from './custombody.js?v=12';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TIRE_PROFILE = [[0.214, -0.098], [0.25, -0.104], [0.29, -0.106], [0.31, -0.1], [0.321, -0.085], [0.324, -0.05], [0.324, 0.05], [0.321, 0.085], [0.31, 0.1], [0.29, 0.106], [0.25, 0.104], [0.214, 0.098]].map(([r, y]) => new THREE.Vector2(r, y));

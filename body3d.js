@@ -11,7 +11,7 @@ export const AXLE_SHIFT = 0.095;   // the body sits this far forward of the axle
 const ARCHES = [1.35 - AXLE_SHIFT, -1.35 - AXLE_SHIFT];
 const WHEEL_Y = 0.323, ARCH_R = 0.39;
 const CROWN = 0.025;
-const BULGE_F = 0.025, BULGE_R = 0.04;   // how much the nose / tail faces bow outwards
+const BULGE_F = 0.025, BULGE_R = 0.015;   // how much the nose / tail faces bow outwards
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -31,19 +31,19 @@ function lookup(points) {
 // roof / bonnet / nose / hatch line, rear to front
 // (measured against a reference model of the ZE1; x is in body coordinates)
 const topY = lookup([
-  [-L, 0.56], [-2.238, 0.72], [-2.225, 0.9], [-2.205, 1.05], [-2.165, 1.14], [-2.095, 1.18], [-1.995, 1.215],
+  [-L, 0.55], [-2.232, 0.64], [-2.21, 0.73], [-2.185, 0.8], [-2.165, 0.93], [-2.157, 1.0], [-2.15, 1.09], [-2.13, 1.13], [-2.1, 1.155], [-2.06, 1.175], [-1.995, 1.215],
   [-1.895, 1.27], [-1.795, 1.335], [-1.74, 1.41], [-1.695, 1.45], [-1.595, 1.482], [-1.395, 1.505], [-1.095, 1.527],
   [-0.6, 1.552], [-0.1, 1.55], [0.105, 1.538], [0.205, 1.518], [0.305, 1.496], [0.405, 1.466], [0.605, 1.388],
   [0.805, 1.289], [1.005, 1.18], [1.105, 1.12], [1.2, 1.075], [1.405, 1.03], [1.605, 0.978], [1.805, 0.919],
   [1.905, 0.871], [2.005, 0.82], [2.105, 0.75], [2.16, 0.66], [2.205, 0.55], [2.235, 0.45], [L, 0.40]
 ]);
 function bottomY(x) {   // bumpers sit higher than the sills
-  return 0.17 + 0.1 * smooth(1.76, 1.95, x) + 0.13 * smooth(-1.84, -1.95, x) + 0.02 * smooth(2.1, L, x);
+  return 0.17 + 0.1 * smooth(1.76, 1.95, x) + 0.13 * smooth(-1.84, -1.95, x) + 0.18 * smooth(-2.05, -L, x) + 0.02 * smooth(2.1, L, x);
 }
 // white body / black glasshouse boundary: climbs along the doors, rises into the rear pillar
 // ("floating roof"), then drops to the tail-light shoulder
 const beltCurve = lookup([
-  [-L, 1.12], [-2.095, 1.125], [-1.995, 1.12], [-1.895, 1.125], [-1.795, 1.15], [-1.695, 1.19], [-1.595, 1.225],
+  [-L, 1.1], [-2.095, 1.1], [-1.995, 1.1], [-1.895, 1.108], [-1.795, 1.135], [-1.695, 1.19], [-1.595, 1.225],
   [-1.495, 1.258], [-1.395, 1.27], [-1.295, 1.262], [-1.195, 1.215], [-1.095, 1.168], [-0.895, 1.13],
   [-0.595, 1.092], [-0.295, 1.062], [0.105, 1.032], [0.505, 1.008], [0.905, 0.982], [1.1, 0.975]
 ]);
@@ -56,20 +56,26 @@ const creaseY = x => 0.5 + Math.min(1, Math.max(0, (0.86 - x) / 1.91)) * 0.21;
 /* ---------- plan view & cross-section ---------- */
 // plan-view taper of the nose and tail (fraction of full width), measured from above
 const planTaper = lookup([
-  [-L, 0.42], [-2.215, 0.52], [-2.165, 0.67], [-2.115, 0.8], [-2.065, 0.89], [-2.015, 0.945], [-1.915, 0.962],
-  [-1.795, 0.978], [-1.695, 1], [1.6, 1], [1.705, 0.985], [1.805, 0.958], [1.905, 0.928], [1.955, 0.895],
+  [-1.795, 1], [-1.695, 1], [1.6, 1], [1.705, 0.985], [1.805, 0.958], [1.905, 0.928], [1.955, 0.895],
   [2.005, 0.81], [2.055, 0.7], [2.105, 0.595], [2.155, 0.49], [2.205, 0.34], [L, 0.12]
 ]);
-function planW(x) {
+// tail half-widths (m) measured from behind: at bumper height and at tail-light height
+const tailLow = lookup([[-L, 0.12], [-2.225, 0.3], [-2.21, 0.38], [-2.19, 0.45], [-2.17, 0.53], [-2.14, 0.62], [-2.12, 0.665],
+  [-2.09, 0.715], [-2.07, 0.75], [-2.04, 0.8], [-2.01, 0.85], [-1.95, 0.875], [-1.86, 0.882], [-1.75, 0.885]]);
+const tailHigh = lookup([[-L, 0.02], [-2.16, 0.05], [-2.13, 0.25], [-2.09, 0.42], [-2.06, 0.5], [-2.02, 0.6], [-1.99, 0.65],
+  [-1.95, 0.7], [-1.92, 0.76], [-1.88, 0.8], [-1.8, 0.85], [-1.7, 0.875], [-1.6, 0.885]]);
+function planW(x, y = 0.6) {
   // fenders over the wheels are the widest; doors are slightly pulled in
   const haunch = Math.max(smooth(0.66, 0.96, x), smooth(-0.85, -1.15, x));
   const Wx = W * (1 - 0.014 * (1 - haunch));
-  return Wx * planTaper(x);
+  let w = Wx * planTaper(x);
+  if (x < -1.6) { const f = smooth(0.74, 0.97, y); w = Math.min(w, tailLow(x) * (1 - f) + tailHigh(x) * f); }
+  return w;
 }
 function halfW(x, y) {
   const b = bottomY(x), t = topY(x) - CROWN;
   const yb = Math.min(beltY(x), t);
-  const P = planW(x);
+  const P = planW(x, y);
   let w;
   if (y <= yb) {
     const s = (y - b) / Math.max(0.01, yb - b);
@@ -108,15 +114,15 @@ function paintAt(x, y, z, part, inWell) {
   // two-tone: black roof, pillars and hatch glass; white body below the window line
   if (part === 'top') {
     if (x >= 1.16 && x < 1.23) return C.trim;                    // cowl panel under the wipers
-    if (x < 1.16 && (x > -2.1 || y > 0.975)) return C.roof;      // windscreen, roof, hatch glass, black band
+    if (x < 1.16 && (x > -1.9 || (y > 0.99 && Math.abs(z) < 0.7))) return C.roof;   // windscreen, roof, hatch glass, black band
     return C.paint;
   }
   if (part === 'side') {
+    if (x < -1.88 && y > 0.99 && z < 0.7) return C.roof;                          // black band across the tail (a patch draws its edge)
     if (y > belt && x < 1.08 && x > -2.1) return C.roof;
-    if (y < bottomY(x) + 0.045 && x < 1.75 && x > -1.98) return C.trim;          // sill
-    if (x < -1.84 && y < 0.36) return C.trim;                                     // rear bumper corner
+    if (y < bottomY(x) + 0.025 && x < 1.75 && x > -1.8) return C.trim;          // sill
   }
-  if (part === 'cap' && x < 0 && y < 0.3) return C.trim;                        // rear diffuser (rest is a patch)
+  if (part === 'cap' && x < 0 && y < 0.47) return C.trim;                        // rear diffuser (rest is a patch)
   if (part === 'cap' && x > 0) return C.trim;                                   // front lower intake
   return C.paint;
 }
@@ -135,9 +141,11 @@ function buildShell() {
     // below the window line, then a duplicated row exactly on it (crisp crease and paint edge), then the glasshouse
     const yb = Math.min(beltY(x), tS);
     const NS1 = 46, NS2 = NS - NS1;
-    for (let k = 1; k <= NS1; k++) { const s = k / NS1; const y = b + (yb - b) * (0.85 * s + 0.15 * (1 - (1 - s) * (1 - s))); half.push({ y, z: halfW(x, Math.min(y, yb - 1e-4)), part: 'side', cy: Math.min(y, yb - 0.01) }); }
-    half.push({ y: yb, z: halfW(x, yb + 1e-4), part: 'side', cy: yb + 0.01 });
-    for (let k = 1; k < NS2; k++) { const y = yb + (tS - yb) * k / NS2; half.push({ y, z: halfW(x, y), part: 'side', cy: y + 0.01 }); }
+    const crease = beltY(x) < tS;            // a real window line on this ring (not on the tail, where the top is lower)
+    const cyOf = (y, c) => crease ? c : y;
+    for (let k = 1; k <= NS1; k++) { const s = k / NS1; const y = b + (yb - b) * (0.85 * s + 0.15 * (1 - (1 - s) * (1 - s))); half.push({ y, z: halfW(x, Math.min(y, yb - 1e-4)), part: 'side', cy: cyOf(y, Math.min(y, yb - 0.01)) }); }
+    half.push({ y: yb, z: halfW(x, yb + 1e-4), part: 'side', cy: cyOf(yb, yb + 0.01) });
+    for (let k = 1; k < NS2; k++) { const y = yb + (tS - yb) * k / NS2; half.push({ y, z: halfW(x, y), part: 'side', cy: cyOf(y, y + 0.01) }); }
     const wT = halfW(x, tS);
     for (let j = 0; j <= NT; j++) { const z = wT * (1 - j / NT); half.push({ y: tS + CROWN * (1 - (z / Math.max(0.05, wT)) ** 2), z, part: 'top' }); }
     const ring = half.map(p => ({ x, ...p }));
@@ -432,25 +440,47 @@ export function buildLeafBody() {
     fp.position.copy(h.p).addScaledVector(n, 0.014); fp.lookAt(fp.position.clone().add(n)); group.add(fp);
   }
 
-  /* ---- tail lights: along the shoulder, round the corner, up beside the hatch glass ---- */
+  /* ---- tail lights: a boomerang. A red blade along the shoulder, thickening towards the back,
+     wraps the corner into a short wedge on the tail; a thin red line climbs beside the hatch glass;
+     a clear reversing strip sits underneath. All inside a smoked housing. ---- */
+  const redLens = reg(new THREE.MeshPhysicalMaterial({ color: 0xa3121a, emissive: 0x4a0006, emissiveIntensity: 0.6, metalness: 0.1, roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.05, side: THREE.DoubleSide }), 0.45);
+  const clearLens = reg(new THREE.MeshPhysicalMaterial({ color: 0xd9dde2, metalness: 0.7, roughness: 0.15, clearcoat: 1, side: THREE.DoubleSide }), 0.4);
   for (const sd of [1, -1]) {
-    const XS0 = -1.575, XS1 = -2.17;
-    const yTop = x => Math.min(1.065 + 0.07 * smooth(XS0, -1.85, x) - 0.012 * smooth(-1.95, XS1, x), topY(x) - CROWN - 0.008);
-    group.add(projPatch(50, 6, (u, v) => { const x = XS0 + u * (XS1 - XS0); return fromSide(x, 1.0 + (yTop(x) - 1.0) * v, sd); }, 0.006, tail));
-    group.add(tube(projPts(36, t => { const x = XS0 - 0.01 + t * (XS1 - XS0 + 0.01); return fromSide(x, 1.0 + (yTop(x) - 1.0) * 0.45, sd); }, 0.011), 0.006, tailGlow, 6));
-    // on the tail: a horizontal piece at the corner and a tall piece beside the glass
-    group.add(projPatch(16, 6, (u, v) => fromRear(0.985 + v * 0.085, sd * (0.66 + u * 0.15)), 0.006, tail));
-    group.add(projPatch(6, 16, (u, v) => fromRear(1.0 + v * 0.22, sd * (0.655 + u * (0.08 - 0.04 * v))), 0.006, tail));
-    group.add(tube(projPts(20, t => t < 0.5 ? fromRear(1.2 - t * 2 * 0.17, sd * 0.685) : fromRear(1.03, sd * (0.685 + (t - 0.5) * 2 * 0.11)), 0.011), 0.006, tailGlow, 6));
-    group.add(projPatch(8, 2, (u, v) => fromRear(0.64 + v * 0.025, sd * (0.6 + u * 0.2)), 0.005, tail));   // reflector
+    // s runs along the lamp: 0 = pointed front tip on the side, 1 = inner end on the tail
+    const SX0 = -1.53, SX1 = -1.86, RZ1 = 0.8, RZ0 = 0.655, kS = 0.58, kC = 0.7;
+    const sideP = proj(V3(SX1, 1.06, sd * 2), V3(0, 0, -sd)).p, rearP = proj(V3(-3, 1.06, sd * RZ1), V3(1, 0, 0)).p;
+    const ray = (s, y) => {
+      if (s <= kS) { const x = SX0 + (SX1 - SX0) * s / kS; return fromSide(x, y, sd); }
+      if (s >= kC) { const z = RZ1 + (RZ0 - RZ1) * (s - kC) / (1 - kC); return fromRear(y, sd * z); }
+      const t = (s - kS) / (kC - kS), q = sideP.clone().lerp(rearP, t); q.y = y;
+      const d = V3(-1, 0, sd * 1.2).normalize(); return { o: q.clone().addScaledVector(d, 1), d: d.negate() };
+    };
+    const bot = s => 1.03 + 0.006 * smooth(0, kS, s) + 0.012 * smooth(0.75, 1, s);
+    const topS = lookup([[0, 1.034], [0.1, 1.05], [0.28, 1.066], [0.45, 1.084], [kS, 1.1], [kC, 1.1], [0.9, 1.1], [1, 1.064]]);
+    const hBot = s => Math.min(bot(s) - 0.014, 0.976 + 0.05 * (1 - smooth(kS - 0.12, kS - 0.02, s)));
+    group.add(projPatch(64, 8, (u, v) => ray(u, hBot(u) + (topS(u) + 0.012 - hBot(u)) * v), 0.004, smoked));   // housing
+    group.add(projPatch(64, 6, (u, v) => ray(u, bot(u) + (topS(u) - bot(u)) * v), 0.008, redLens));
+    // the blade climbing beside the hatch glass: wide where it leaves the wedge, a sliver at the top
+    const outer = lookup([[1.09, 0.81], [1.1, 0.8], [1.12, 0.76], [1.14, 0.74], [1.18, 0.725], [1.21, 0.716], [1.245, 0.695]]);
+    group.add(projPatch(8, 18, (u, v) => { const y = 1.088 + 0.157 * v; return fromRear(y, sd * (0.684 + (outer(y) - 0.684) * u)); }, 0.004, smoked));
+    group.add(projPatch(8, 18, (u, v) => { const y = 1.09 + 0.15 * v; return fromRear(y, sd * (0.689 + (outer(y) - 0.006 - 0.689) * u)); }, 0.008, redLens));
+    // clear reversing strip under the back of the lamp, round the corner onto the tail
+    group.add(projPatch(30, 3, (u, v) => ray(kS - 0.02 + (0.93 - kS + 0.02) * u, 0.986 + 0.042 * v), 0.006, clearLens));
+    // thin chrome strip running inwards from the lamp along the black band
+    group.add(projPatch(16, 1, (u, v) => fromRear(1.05 + 0.012 * v, sd * (0.38 + 0.26 * u)), 0.006, chrome));
+    // red reflector low on the bumper corner
+    group.add(projPatch(8, 2, (u, v) => fromRear(0.64 + v * 0.025, sd * (0.6 + u * 0.2)), 0.005, tail));
   }
+
+  // gloss-black band across the tail between the lamps
+  group.add(projPatch(48, 10, (u, v) => fromRear(0.965 + 0.15 * v, (u * 2 - 1) * 0.69), 0.003, gloss));
 
   /* ---- rear: badge in the black band, plate recess, diffuser ---- */
   badge(fromRear(1.05, 0), 0.045, 0.012);
   {
     const h = proj(V3(-3, 0.845, 0), V3(1, 0, 0));
     const n = V3(h.n.x, h.n.y, 0).normalize();
-    for (const [m, off] of [[roundedBox(0.6, 0.17, 0.012, 0.02, blackTrim), 0.004], [roundedBox(0.52, 0.11, 0.012, 0.01, plateMat), 0.014]]) {
+    for (const [m, off] of [[roundedBox(0.52, 0.11, 0.012, 0.01, plateMat), 0.01]]) {
       m.position.copy(h.p).addScaledVector(n, off); m.lookAt(m.position.clone().add(n)); group.add(m);
     }
   }

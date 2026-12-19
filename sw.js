@@ -1,5 +1,5 @@
 /* Offline support: app files are cached; data.gov.il lookups always go to the network. */
-const CACHE = 'carcare-v11';
+const CACHE = 'carcare-v12';
 const LIB = 'carcare-lib-three-0.160.0';   // the 3D library never changes for a given version: kept across app updates
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'icon.svg', 'manifest.webmanifest', 'parts-info.js', 'model3d.js', 'body3d.js', 'custombody.js'];
 
