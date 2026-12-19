@@ -217,25 +217,69 @@ function rearX(y, z) { // rear face: topSurfaceY rises as x grows
   return (lo + hi) / 2;
 }
 const rearPt = (y, z, off = 0.005) => V3(rearX(y, z) - off, y, z);
+// Casts rays at the body shell. Uses a small bounding-volume tree so each ray only tests
+// nearby triangles: thousands of rays then take milliseconds instead of seconds.
 function makeProjector(geo, keep) {
-  const pos = geo.attributes.position, idx = geo.index.array, out = [];
+  const pos = geo.attributes.position, idx = geo.index.array, v = [];
   for (let i = 0; i < idx.length; i += 3) {
     const a = idx[i], b2 = idx[i + 1], c = idx[i + 2];
     if (!keep((pos.getX(a) + pos.getX(b2) + pos.getX(c)) / 3, (pos.getY(a) + pos.getY(b2) + pos.getY(c)) / 3)) continue;
-    for (const k of [a, b2, c]) out.push(pos.getX(k), pos.getY(k), pos.getZ(k));
+    for (const k of [a, b2, c]) v.push(pos.getX(k), pos.getY(k), pos.getZ(k));
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-  const rc = new THREE.Raycaster();
+  const T = new Float32Array(v), nT = T.length / 9;
+  const cen = new Float32Array(nT * 3), order = new Uint32Array(nT);
+  for (let t = 0; t < nT; t++) { order[t] = t; for (let k = 0; k < 3; k++) cen[t * 3 + k] = (T[t * 9 + k] + T[t * 9 + 3 + k] + T[t * 9 + 6 + k]) / 3; }
+  const nodes = [];   // { lo:[3], hi:[3], s, e, l, r }
+  const build = (s, e) => {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let q = s; q < e; q++) { const t = order[q]; for (let p = 0; p < 3; p++) for (let k = 0; k < 3; k++) { const x = T[t * 9 + p * 3 + k]; if (x < lo[k]) lo[k] = x; if (x > hi[k]) hi[k] = x; } }
+    const node = { lo, hi, s, e, l: -1, r: -1 }; const id = nodes.push(node) - 1;
+    if (e - s > 8) {
+      const ax = [0, 1, 2].reduce((m, k) => (hi[k] - lo[k] > hi[m] - lo[m] ? k : m), 0);
+      const sub = Array.from(order.subarray(s, e)).sort((p, q) => cen[p * 3 + ax] - cen[q * 3 + ax]);
+      order.set(sub, s);
+      const mid = (s + e) >> 1;
+      node.l = build(s, mid); node.r = build(mid, e);
+    }
+    return id;
+  };
+  if (nT) build(0, nT);
+  const boxHit = (n, o, inv, tMax) => {
+    let t0 = 0, t1 = tMax;
+    for (let k = 0; k < 3; k++) {
+      let a = (n.lo[k] - o[k]) * inv[k], b = (n.hi[k] - o[k]) * inv[k];
+      if (a > b) { const s = a; a = b; b = s; }
+      if (a > t0) t0 = a; if (b < t1) t1 = b;
+      if (t0 > t1) return false;
+    }
+    return true;
+  };
+  const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), pv = new THREE.Vector3(), tv = new THREE.Vector3(), qv = new THREE.Vector3(), A = new THREE.Vector3();
+  const triHit = (t, O, D) => {         // Möller–Trumbore, both faces
+    A.fromArray(T, t * 9); e1.fromArray(T, t * 9 + 3).sub(A); e2.fromArray(T, t * 9 + 6).sub(A);
+    pv.crossVectors(D, e2); const det = e1.dot(pv);
+    if (Math.abs(det) < 1e-12) return Infinity;
+    const id = 1 / det; tv.subVectors(O, A); const u = tv.dot(pv) * id; if (u < 0 || u > 1) return Infinity;
+    qv.crossVectors(tv, e1); const w = D.dot(qv) * id; if (w < 0 || u + w > 1) return Infinity;
+    const d = e2.dot(qv) * id; return d > 1e-9 ? d : Infinity;
+  };
   let last = null;
   const hit = (origin, dir) => {
-    rc.set(origin, dir);
-    const h = rc.intersectObject(m, false)[0];
-    if (!h) return last;
-    const n = h.face.normal.clone(); if (n.dot(dir) > 0) n.negate();
-    return (last = { p: h.point.clone(), n });
+    const D = dir.clone().normalize(), o = [origin.x, origin.y, origin.z], inv = [1 / D.x, 1 / D.y, 1 / D.z];
+    let best = Infinity, bestT = -1;
+    const stack = nT ? [0] : [];
+    while (stack.length) {
+      const n = nodes[stack.pop()];
+      if (!boxHit(n, o, inv, best)) continue;
+      if (n.l < 0) { for (let q = n.s; q < n.e; q++) { const d = triHit(order[q], origin, D); if (d < best) { best = d; bestT = order[q]; } } }
+      else stack.push(n.l, n.r);
+    }
+    if (bestT < 0) return last;
+    A.fromArray(T, bestT * 9); e1.fromArray(T, bestT * 9 + 3).sub(A); e2.fromArray(T, bestT * 9 + 6).sub(A);
+    const nrm = new THREE.Vector3().crossVectors(e1, e2).normalize(); if (nrm.dot(D) > 0) nrm.negate();
+    return (last = { p: origin.clone().addScaledVector(D, best), n: nrm });
   };
-  hit.dispose = () => g.dispose();
+  hit.dispose = () => {};
   return hit;
 }
 // a frame looking at the body along -d, centred on C; U points along 'hint'

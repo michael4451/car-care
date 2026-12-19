@@ -691,7 +691,7 @@ function mountModel() {
   const el = $('#model3d');
   if (!el || model3d || model3dLoading) return;
   model3dLoading = true;
-  import('./model3d.js?v=10').then(m => {
+  import('./model3d.js?v=11').then(m => {
     model3dLoading = false;
     if (VIEW !== 'model' || !$('#model3d')) return;
     model3d = m.mount($('#model3d'), {
@@ -811,3 +811,5 @@ window.addEventListener('hashchange', () => { const v = location.hash.slice(1); 
 
 render();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+// fetch the 3D engine in the background once the app is idle, so the 3D tab opens quickly
+(window.requestIdleCallback || (f => setTimeout(f, 2500)))(() => import('./model3d.js?v=11').catch(() => {}), { timeout: 4000 });
