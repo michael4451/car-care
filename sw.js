@@ -1,5 +1,5 @@
 /* Offline support: app files are cached; data.gov.il lookups always go to the network. */
-const CACHE = 'carcare-v3';
+const CACHE = 'carcare-v4';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'icon.svg', 'manifest.webmanifest', 'parts-info.js', 'model3d.js', 'body3d.js'];
 
 self.addEventListener('install', e => {
@@ -19,7 +19,7 @@ self.addEventListener('fetch', e => {
   if (url.origin !== location.origin) return;
   // network first so updates show up, cache as fallback when offline
   e.respondWith(
-    fetch(e.request).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r; })
+    fetch(e.request, { cache: 'no-cache' }).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r; })
       .catch(() => caches.match(e.request).then(r => r || caches.match('index.html')))
   );
 });
