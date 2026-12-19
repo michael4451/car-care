@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { PARTS, CATEGORIES, FLOWS } from './parts-info.js?v=9';
-import { buildLeafBody } from './body3d.js?v=9';
-import * as Custom from './custombody.js?v=9';
+import { PARTS, CATEGORIES, FLOWS } from './parts-info.js?v=8';
+import { buildLeafBody } from './body3d.js?v=8';
+import * as Custom from './custombody.js?v=8';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TIRE_PROFILE = [[0.214, -0.098], [0.25, -0.104], [0.29, -0.106], [0.31, -0.1], [0.321, -0.085], [0.324, -0.05], [0.324, 0.05], [0.321, 0.085], [0.31, 0.1], [0.29, 0.106], [0.25, 0.104], [0.214, 0.098]].map(([r, y]) => new THREE.Vector2(r, y));
@@ -16,7 +16,7 @@ export function mount(host, opts = {}) {
   host.innerHTML = `
     <div class="m3d-toolbar">
       <div class="seg" data-g="body" title="Body shell">
-        <button data-body="real" class="on" title="Detailed 3D model of the real car (Sketchfab)">Real car</button><button data-body="solid">Outside</button><button data-body="xray">X-ray</button><button data-body="hidden">No body</button>
+        <button data-body="solid" class="on">Outside</button><button data-body="xray">X-ray</button><button data-body="hidden">No body</button>
       </div>
       <label class="m3d-explode">Explode <input type="range" min="0" max="1" step="0.01" value="0" id="m3dExplode"></label>
       <button class="btn small active" data-m3d="spin">⟳ Auto-rotate</button>
@@ -34,13 +34,11 @@ export function mount(host, opts = {}) {
     <div class="m3d-wrap">
       <div class="m3d-left">
         <div class="m3d-stage" id="m3dStage">
-          <div class="m3d-real" id="m3dReal" hidden></div>
           <div class="m3d-tip" id="m3dTip" hidden></div>
           <div class="m3d-xhint" id="m3dXhint">Tap <b>X-ray</b> or any part to look inside</div>
           <div class="m3d-hint">Drag to rotate · scroll/pinch to zoom · right-drag to pan · tap a part</div>
         </div>
         <div class="m3d-flowbox" id="m3dFlowBox" hidden></div>
-        <p class="muted small m3d-credit" id="m3dCredit" hidden>Real car view: <a href="https://sketchfab.com/3d-models/nissan-leaf-2018-f9287c6211b34fbaae1fa5ccf787e845" target="_blank" rel="noopener">“Nissan Leaf 2018”</a> by Gov3dstudio, shown with Sketchfab’s viewer. Use <b>X-ray</b>, the parts list or <b>See it work</b> for the mechanical model.</p>
       </div>
       <aside class="m3d-panel" id="m3dPanel"></aside>
     </div>`;
@@ -398,7 +396,7 @@ export function mount(host, opts = {}) {
   }
 
   /* ---------- state & visibility ---------- */
-  const st = { body: 'real', explode: 0, explodeCur: 0, flow: null, cat: null, selected: null, spin: true };
+  const st = { body: 'solid', explode: 0, explodeCur: 0, flow: null, cat: null, selected: null, spin: true };
   controls.autoRotate = true;
   const xhint = host.querySelector('#m3dXhint');
 
@@ -531,7 +529,7 @@ export function mount(host, opts = {}) {
 
   function select(id, fromModel) {
     st.selected = id && PARTS[id] ? id : null;
-    if (st.selected && st.selected !== 'body' && (st.body === 'solid' || st.body === 'real')) setBody('xray');
+    if (st.selected && st.selected !== 'body' && st.body === 'solid') setBody('xray');
     if (st.selected && fromModel !== 'list-nozoom') { /* keep camera, just highlight */ }
     applyVisibility(); renderPanel();
     if (st.selected && window.matchMedia('(max-width: 899px)').matches && !fromModel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -554,7 +552,7 @@ export function mount(host, opts = {}) {
 
   function setFlow(key) {
     st.flow = st.flow === key ? null : key;
-    if (st.flow) { st.explode = 0; host.querySelector('#m3dExplode').value = 0; if ((st.body === 'solid' || st.body === 'real')) setBody('xray'); }
+    if (st.flow) { st.explode = 0; host.querySelector('#m3dExplode').value = 0; if (st.body === 'solid') setBody('xray'); }
     buildFlow(st.flow);
     host.querySelectorAll('[data-flow]').forEach(b => b.classList.toggle('active', b.dataset.flow === st.flow));
     if (st.flow) {
@@ -564,19 +562,8 @@ export function mount(host, opts = {}) {
     } else flowBox.hidden = true;
     applyVisibility();
   }
-  const realBox = host.querySelector('#m3dReal'), credit = host.querySelector('#m3dCredit');
   function setBody(mode) {
     st.body = mode;
-    const real = mode === 'real';
-    if (real && !realBox.firstChild) {
-      const f = document.createElement('iframe');
-      f.title = 'Nissan Leaf 2018 3D model';
-      f.allow = 'autoplay; fullscreen; xr-spatial-tracking';
-      f.setAttribute('allowfullscreen', '');
-      f.src = 'https://sketchfab.com/models/f9287c6211b34fbaae1fa5ccf787e845/embed?autostart=1&preload=1&ui_theme=dark&dnt=1&ui_hint=2';
-      realBox.appendChild(f);
-    }
-    realBox.hidden = !real; credit.hidden = !real;
     host.querySelectorAll('[data-body]').forEach(b => b.classList.toggle('on', b.dataset.body === mode));
     applyVisibility();
   }
@@ -654,10 +641,10 @@ export function mount(host, opts = {}) {
     const d = b.dataset;
     if (d.body) setBody(d.body);
     else if (d.flow) setFlow(d.flow);
-    else if (d.cat !== undefined) { st.cat = d.cat || null; if (st.cat && st.cat !== 'body' && (st.body === 'solid' || st.body === 'real')) setBody('xray'); applyVisibility(); renderPanel(); }
+    else if (d.cat !== undefined) { st.cat = d.cat || null; if (st.cat && st.cat !== 'body' && st.body === 'solid') setBody('xray'); applyVisibility(); renderPanel(); }
     else if (d.part !== undefined) { select(d.part || null); if (d.part) focusPart(d.part); else { targetGoal = HOME_TARGET.clone(); camGoal = homeCam(); } }
     else if (d.taskdone) opts.onTaskDone && opts.onTaskDone(d.taskdone);
-    else if (d.cam) { if (st.body === 'real') setBody('solid'); setCam(d.cam); }
+    else if (d.cam) setCam(d.cam);
     else if (d.m3d === 'reset') { targetGoal = HOME_TARGET.clone(); camGoal = homeCam(); }
     else if (d.m3d === 'spin') { st.spin = !st.spin; controls.autoRotate = st.spin; b.classList.toggle('active', st.spin); }
     else if (d.m3d === 'focus' && st.selected) focusPart(st.selected);
@@ -665,7 +652,7 @@ export function mount(host, opts = {}) {
   };
   host.addEventListener('click', onClick);
   const explodeInput = host.querySelector('#m3dExplode');
-  const onExplode = () => { st.explode = +explodeInput.value; if (st.explode > 0 && (st.body === 'solid' || st.body === 'real')) setBody('xray'); if (st.explode > 0 && st.flow) setFlow(st.flow); };
+  const onExplode = () => { st.explode = +explodeInput.value; if (st.explode > 0 && st.body === 'solid') setBody('xray'); if (st.explode > 0 && st.flow) setFlow(st.flow); };
   explodeInput.addEventListener('input', onExplode);
   controls.addEventListener('start', () => {
     targetGoal = camGoal = null;
@@ -705,9 +692,9 @@ export function mount(host, opts = {}) {
     const spin = st.flow && FLOW_DEF[st.flow].spin;
     if (spin) for (const w of spinners) w.rotation.z -= spin * dt * 6;
     controls.update();
-    if (st.body !== 'real') renderer.render(scene, camera);
+    renderer.render(scene, camera);
   }
-  setBody(st.body); renderPanel(); frame();
+  applyVisibility(); renderPanel(); frame();
 
   return {
     setCam,

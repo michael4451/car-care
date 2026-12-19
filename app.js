@@ -576,7 +576,7 @@ const views = {
   },
 
   model() {
-    return `<section class="card m3d-card"><div class="card-head"><h2>🧩 Your car in 3D</h2><span class="muted small">Real car view + mechanical model</span></div>
+    return `<section class="card m3d-card"><div class="card-head"><h2>🧩 Your car in 3D</h2><span class="muted small">Schematic model, roughly to scale</span></div>
       <div id="model3d"><div class="empty">Loading the 3D model…</div></div></section>`;
   },
 
@@ -691,7 +691,7 @@ function mountModel() {
   const el = $('#model3d');
   if (!el || model3d || model3dLoading) return;
   model3dLoading = true;
-  import('./model3d.js?v=9').then(m => {
+  import('./model3d.js?v=8').then(m => {
     model3dLoading = false;
     if (VIEW !== 'model' || !$('#model3d')) return;
     model3d = m.mount($('#model3d'), {
