@@ -3,8 +3,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { PARTS, CATEGORIES, FLOWS } from './parts-info.js?v=5';
-import { buildLeafBody } from './body3d.js?v=5';
+import { PARTS, CATEGORIES, FLOWS } from './parts-info.js?v=6';
+import { buildLeafBody } from './body3d.js?v=6';
+import * as Custom from './custombody.js?v=6';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TIRE_PROFILE = [[0.214, -0.098], [0.25, -0.104], [0.29, -0.106], [0.31, -0.1], [0.321, -0.085], [0.324, -0.05], [0.324, 0.05], [0.321, 0.085], [0.31, 0.1], [0.29, 0.106], [0.25, 0.104], [0.214, 0.098]].map(([r, y]) => new THREE.Vector2(r, y));
@@ -28,6 +29,8 @@ export function mount(host, opts = {}) {
       <span class="muted small">See it work:</span>
       ${Object.entries(FLOWS).map(([k, f]) => `<button class="chip" data-flow="${k}">${esc(f.name)}</button>`).join('')}
     </div>
+    <div class="m3d-toolbar m3d-modelbar" id="m3dModelBar"></div>
+    <input type="file" id="m3dFile" accept=".glb,.gltf,.fbx,.obj" hidden>
     <div class="m3d-wrap">
       <div class="m3d-left">
         <div class="m3d-stage" id="m3dStage">
@@ -129,11 +132,14 @@ export function mount(host, opts = {}) {
     obj.traverse(m => {
       if (!m.isMesh) return;
       m.userData.partId = id;
-      m.material.userData.baseOpacity = m.material.opacity;
-      if (m.material.emissive && !m.material.userData.em0) { m.material.userData.em0 = m.material.emissive.clone(); m.material.userData.ei0 = m.material.emissiveIntensity; }
-      parts[id].mats.push(m.material);
+      for (const mt of (Array.isArray(m.material) ? m.material : [m.material])) {
+        mt.userData.baseOpacity = mt.opacity;
+        if (mt.emissive && !mt.userData.em0) { mt.userData.em0 = mt.emissive.clone(); mt.userData.ei0 = mt.emissiveIntensity; }
+        parts[id].mats.push(mt);
+        disposables.push(mt);
+      }
       pickables.push(m);
-      disposables.push(m.geometry, m.material);
+      disposables.push(m.geometry);
     });
     parts[id].pieces.push({ obj, base: obj.position.clone(), ex: V(...ex) });
     return obj;
@@ -143,7 +149,18 @@ export function mount(host, opts = {}) {
   /* ---------- body ---------- */
   const leaf = buildLeafBody();
   add('body', leaf.group, [0, 1.25, 0]);
-  const setBodyShadow = on => leaf.group.traverse(o => { if (o.isMesh) o.castShadow = on; });
+  let bodyGroup = leaf.group, custom = null;   // custom = { outer, orient, name }
+  const setBodyShadow = on => bodyGroup.traverse(o => { if (o.isMesh) o.castShadow = on; });
+  function replaceBody(g) {
+    const old = parts.body;
+    old.pieces.forEach(pc => scene.remove(pc.obj));
+    for (let i = pickables.length - 1; i >= 0; i--) if (pickables[i].userData.partId === 'body') pickables.splice(i, 1);
+    parts.body = { pieces: [], mats: [] };
+    add('body', g, [0, 1.25, 0]);
+    bodyGroup = g;
+    if (st.explodeCur > 0) g.position.copy(parts.body.pieces[0].base).addScaledVector(parts.body.pieces[0].ex, st.explodeCur);
+    applyVisibility();
+  }
 
   /* ---------- wheels, brakes, shafts ---------- */
   const corners = [[FRONT_X, 1], [FRONT_X, -1], [REAR_X, 1], [REAR_X, -1]];
@@ -390,6 +407,7 @@ export function mount(host, opts = {}) {
       if (st.flow && !FLOW_DEF[st.flow].parts.includes(id)) f = Math.min(f, 0.15);
       if (st.selected && id !== st.selected) f = Math.min(f, 0.18);
       if (id === 'hvcables' && st.explodeCur > 0.04) f = 0;
+      if (id === 'wheels' && custom && st.body === 'solid') f = 0;
       if (id === 'body') f = st.body === 'hidden' ? 0 : 1;
       for (const m of p.mats) {
         let o;
@@ -423,7 +441,8 @@ export function mount(host, opts = {}) {
     const hits = ray.intersectObjects(pickables, false);
     for (const h of hits) {
       const id = h.object.userData.partId;
-      if (!h.object.visible || h.object.material.opacity < 0.12) continue;
+      const hm = Array.isArray(h.object.material) ? h.object.material[0] : h.object.material;
+      if (!h.object.visible || hm.opacity < 0.1) continue;
       if (id === 'body' && st.body !== 'solid') continue;
       let o = h.object, vis = true;
       while (o) { if (!o.visible) { vis = false; break; } o = o.parent; }
@@ -548,6 +567,74 @@ export function mount(host, opts = {}) {
     applyVisibility();
   }
 
+  /* ---------- detailed model (user's own file, kept on this device) ---------- */
+  const modelBar = host.querySelector('#m3dModelBar');
+  const fileInput = host.querySelector('#m3dFile');
+  let modelMsg = '';
+  function renderModelBar() {
+    if (custom) {
+      modelBar.innerHTML = `<span class="small">🚗 Detailed model: <b>${esc(custom.name)}</b> <span class="muted">(only on this device)</span></span>
+        <button class="btn small" data-mdl="yaw">↻ Rotate 90°</button>
+        <button class="btn small" data-mdl="turn">⇄ Turn around</button>
+        <button class="btn small" data-mdl="tilt">⤾ Tip 90°</button>
+        <button class="btn small danger" data-mdl="remove">✕ Remove</button>`;
+    } else {
+      modelBar.innerHTML = `<button class="btn small" data-mdl="pick">🚗 Load a detailed model file…</button>
+        <span class="muted small">${modelMsg ? esc(modelMsg) : '.glb, .gltf, .fbx or .obj. It stays on this device and is never uploaded.'}</span>`;
+    }
+  }
+  async function useModel(name, buffer, orient, save) {
+    modelMsg = 'Loading ' + name + '…'; custom = null; renderModelBar();
+    modelBar.querySelector('[data-mdl="pick"]').disabled = true;
+    try {
+      const root = await Custom.parseModel(name, buffer);
+      if (!alive) return;
+      const o = orient || Custom.guessOrient(root);
+      const outer = Custom.fitModel(root, o);
+      custom = { outer, orient: o, name };
+      replaceBody(outer);
+      Custom.setOrient(o);
+      if (save) await Custom.saveModel({ name, buffer, added: Date.now() });
+      modelMsg = '';
+      if (st.body !== 'solid') setBody('solid');
+    } catch (err) {
+      console.error(err);
+      custom = null;
+      modelMsg = 'Could not load that file: ' + (err && err.message || err) + '. Tip: .glb files work best.';
+    }
+    renderModelBar();
+  }
+  function reorient(change) {
+    if (!custom) return;
+    const o = custom.orient;
+    if (change === 'yaw') o.yaw = ((o.yaw || 0) + 1) % 4;
+    if (change === 'turn') o.yaw = ((o.yaw || 0) + 2) % 4;
+    if (change === 'tilt') o.tilt = ((o.tilt || 0) + 1) % 4;
+    Custom.reorient(custom.outer, o);
+    const pc = parts.body.pieces[0];
+    pc.base.copy(custom.outer.position);
+    custom.outer.position.copy(pc.base).addScaledVector(pc.ex, st.explodeCur);
+    Custom.setOrient(o);
+  }
+  fileInput.addEventListener('change', async () => {
+    const f = fileInput.files[0]; fileInput.value = '';
+    if (!f) return;
+    if (f.size > 150 * 1024 * 1024) { modelMsg = 'That file is over 150 MB: too big for a phone or browser.'; renderModelBar(); return; }
+    Custom.clearOrient();
+    await useModel(f.name, await f.arrayBuffer(), null, true);
+  });
+  modelBar.addEventListener('click', async e => {
+    const b = e.target.closest('[data-mdl]'); if (!b) return;
+    const a = b.dataset.mdl;
+    if (a === 'pick') fileInput.click();
+    else if (a === 'remove') {
+      if (!confirm('Remove the detailed model from this device and go back to the built-in one?')) return;
+      await Custom.deleteModel(); Custom.clearOrient(); custom = null; replaceBody(leaf.group); renderModelBar();
+    } else reorient(a);
+  });
+  renderModelBar();
+  Custom.getModel().then(rec => { if (rec && alive) useModel(rec.name, rec.buffer, Custom.getOrient(), false); });
+
   const onClick = e => {
     const b = e.target.closest('button'); if (!b || !host.contains(b)) return;
     const d = b.dataset;
@@ -610,6 +697,7 @@ export function mount(host, opts = {}) {
 
   return {
     setCam,
+    loadModelBuffer: (name, buffer) => useModel(name, buffer, null, false),
     refresh() { renderPanel(); },
     dispose() {
       alive = false; cancelAnimationFrame(raf); ro.disconnect();

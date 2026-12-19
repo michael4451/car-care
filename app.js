@@ -691,7 +691,7 @@ function mountModel() {
   const el = $('#model3d');
   if (!el || model3d || model3dLoading) return;
   model3dLoading = true;
-  import('./model3d.js?v=5').then(m => {
+  import('./model3d.js?v=6').then(m => {
     model3dLoading = false;
     if (VIEW !== 'model' || !$('#model3d')) return;
     model3d = m.mount($('#model3d'), {
