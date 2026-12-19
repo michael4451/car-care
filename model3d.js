@@ -2,9 +2,12 @@
    Axes: +x = front, +y = up, +z = right side of the car. Units: metres. */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { PARTS, CATEGORIES, FLOWS } from './parts-info.js';
+import { buildLeafBody } from './body3d.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const TIRE_PROFILE = [[0.214, -0.098], [0.25, -0.104], [0.29, -0.106], [0.31, -0.1], [0.321, -0.085], [0.324, -0.05], [0.324, 0.05], [0.321, 0.085], [0.31, 0.1], [0.29, 0.106], [0.25, 0.104], [0.214, 0.098]].map(([r, y]) => new THREE.Vector2(r, y));
 const WHEEL_R = 0.323, FRONT_X = 1.35, REAR_X = -1.35, TRACK = 0.765;
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -12,11 +15,14 @@ export function mount(host, opts = {}) {
   host.innerHTML = `
     <div class="m3d-toolbar">
       <div class="seg" data-g="body" title="Body shell">
-        <button data-body="xray" class="on">X-ray</button><button data-body="solid">Solid</button><button data-body="hidden">No body</button>
+        <button data-body="solid" class="on">Outside</button><button data-body="xray">X-ray</button><button data-body="hidden">No body</button>
       </div>
       <label class="m3d-explode">Explode <input type="range" min="0" max="1" step="0.01" value="0" id="m3dExplode"></label>
-      <button class="btn small" data-m3d="spin">⟳ Auto-rotate</button>
+      <button class="btn small active" data-m3d="spin">⟳ Auto-rotate</button>
       <button class="btn small" data-m3d="reset">⌖ Reset view</button>
+      <div class="seg" title="Camera">
+        <button data-cam="front">Front</button><button data-cam="side">Side</button><button data-cam="rear">Rear</button><button data-cam="top">Top</button>
+      </div>
     </div>
     <div class="m3d-toolbar m3d-flows">
       <span class="muted small">See it work:</span>
@@ -26,6 +32,7 @@ export function mount(host, opts = {}) {
       <div class="m3d-left">
         <div class="m3d-stage" id="m3dStage">
           <div class="m3d-tip" id="m3dTip" hidden></div>
+          <div class="m3d-xhint" id="m3dXhint">Tap <b>X-ray</b> or any part to look inside</div>
           <div class="m3d-hint">Drag to rotate · scroll/pinch to zoom · right-drag to pan · tap a part</div>
         </div>
         <div class="m3d-flowbox" id="m3dFlowBox" hidden></div>
@@ -46,6 +53,8 @@ export function mount(host, opts = {}) {
     return { dispose() {}, refresh() {} };
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
   stage.prepend(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -63,14 +72,25 @@ export function mount(host, opts = {}) {
   // step the camera back on narrow (portrait) screens so the whole car fits
   const homeCam = () => HOME_TARGET.clone().add(HOME_CAM.clone().sub(HOME_TARGET).multiplyScalar(Math.max(1, Math.min(1.9, 1.35 / camera.aspect))));
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 1.6));
-  const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(5, 8, 4); scene.add(sun);
-  const fill = new THREE.DirectionalLight(0xbfdbfe, 0.9); fill.position.set(-6, 3, -5); scene.add(fill);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = envTex;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 0.7));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(5, 8, 4); scene.add(sun);
+  const fill = new THREE.DirectionalLight(0xbfdbfe, 0.5); fill.position.set(-6, 3, -5); scene.add(fill);
 
   // ground
   const ground = new THREE.Mesh(new THREE.CircleGeometry(4.2, 64), new THREE.MeshBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.12, depthWrite: false }));
   ground.rotation.x = -Math.PI / 2; ground.position.y = 0.001; scene.add(ground);
   const grid = new THREE.PolarGridHelper(4.2, 8, 6, 64, 0x64748b, 0x64748b);
+  const shCanvas = document.createElement('canvas'); shCanvas.width = shCanvas.height = 128;
+  const shCtx = shCanvas.getContext('2d');
+  const grd = shCtx.createRadialGradient(64, 64, 4, 64, 64, 64);
+  grd.addColorStop(0, 'rgba(0,0,0,0.75)'); grd.addColorStop(0.55, 'rgba(0,0,0,0.35)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
+  shCtx.fillStyle = grd; shCtx.fillRect(0, 0, 128, 128);
+  const shadowTex = new THREE.CanvasTexture(shCanvas);
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 2.4), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.004; scene.add(shadow);
   grid.material.transparent = true; grid.material.opacity = 0.18; grid.position.y = 0.002; scene.add(grid);
 
   /* ---------- part registry ---------- */
@@ -102,6 +122,7 @@ export function mount(host, opts = {}) {
       if (!m.isMesh) return;
       m.userData.partId = id;
       m.material.userData.baseOpacity = m.material.opacity;
+      if (m.material.emissive && !m.material.userData.em0) { m.material.userData.em0 = m.material.emissive.clone(); m.material.userData.ei0 = m.material.emissiveIntensity; }
       parts[id].mats.push(m.material);
       pickables.push(m);
       disposables.push(m.geometry, m.material);
@@ -112,37 +133,22 @@ export function mount(host, opts = {}) {
   const group = (...children) => { const g = new THREE.Group(); children.forEach(c => g.add(c)); return g; };
 
   /* ---------- body ---------- */
-  const s = new THREE.Shape();
-  s.moveTo(-2.15, 0.30);
-  s.lineTo(-1.75, 0.30);
-  s.absarc(REAR_X, 0.30, 0.40, Math.PI, 0, true);
-  s.lineTo(0.95, 0.30);
-  s.absarc(FRONT_X, 0.30, 0.40, Math.PI, 0, true);
-  s.lineTo(2.08, 0.30); s.lineTo(2.2, 0.42); s.lineTo(2.22, 0.62); s.lineTo(2.1, 0.78);
-  s.lineTo(1.0, 0.98); s.lineTo(0.08, 1.44); s.lineTo(-0.6, 1.5); s.lineTo(-1.45, 1.44);
-  s.lineTo(-2.05, 1.12); s.lineTo(-2.18, 0.95); s.lineTo(-2.2, 0.5); s.lineTo(-2.15, 0.30);
-  const bodyGeo = new THREE.ExtrudeGeometry(s, { depth: 1.62, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 4, curveSegments: 28 });
-  bodyGeo.translate(0, 0, -0.81);
-  const bodyMat = new THREE.MeshPhysicalMaterial({ color: 0xf1f5f9, metalness: 0.1, roughness: 0.25, clearcoat: 1, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide });
-  const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
-  const bodyEdges = new THREE.LineSegments(new THREE.EdgesGeometry(bodyGeo, 30), new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.45 }));
-  disposables.push(bodyEdges.geometry, bodyEdges.material);
-  const bodyGroup = group(bodyMesh, bodyEdges);
-  add('body', bodyGroup, [0, 1.25, 0]);
-  bodyMat.userData.baseOpacity = 0.13;
+  const leaf = buildLeafBody();
+  add('body', leaf.group, [0, 1.25, 0]);
 
   /* ---------- wheels, brakes, shafts ---------- */
   const corners = [[FRONT_X, 1], [FRONT_X, -1], [REAR_X, 1], [REAR_X, -1]];
   for (const [x, sd] of corners) {
     const z = sd * TRACK;
-    const tire = cylZ(WHEEL_R, 0.2, 0x1f2937, [0, 0, 0], { metal: 0, rough: 0.95 }, 40);
-    const tread = mesh(new THREE.TorusGeometry(WHEEL_R - 0.01, 0.012, 8, 48), std(0x0f172a, { rough: 1 }), [0, 0, 0.09 * sd]);
-    const rim = cylZ(0.216, 0.205, 0xcbd5e1, [0, 0, 0], { metal: 0.85, rough: 0.25 }, 40);
-    const hub = cylZ(0.06, 0.22, 0x64748b, [0, 0, 0], { metal: 0.8 });
-    const g = group(tire, tread, rim, hub);
-    for (let i = 0; i < 5; i++) {
-      const sp = box(0.03, 0.2, 0.02, 0x94a3b8, [0, 0, 0.1 * sd], { metal: 0.85, rough: 0.3 });
-      sp.geometry.translate(0, 0.1, 0); sp.rotation.z = i * Math.PI * 2 / 5; g.add(sp);
+    const tire = mesh(new THREE.LatheGeometry(TIRE_PROFILE, 56), std(0x1b1d21, { metal: 0, rough: 0.92, side: THREE.DoubleSide }), [0, 0, 0], [Math.PI / 2, 0, 0]);
+    const barrel = cylZ(0.214, 0.19, 0x2b3038, [0, 0, 0], { metal: 0.7, rough: 0.35 }, 40);
+    const face = cylZ(0.205, 0.012, 0x24282f, [0, 0, 0.085 * sd], { metal: 0.6, rough: 0.4 }, 40);
+    const lip = mesh(new THREE.TorusGeometry(0.21, 0.008, 8, 48), std(0xd9dde3, { metal: 1, rough: 0.15 }), [0, 0, 0.094 * sd]);
+    const cap = cylZ(0.05, 0.02, 0x15181c, [0, 0, 0.096 * sd], { metal: 0.6 });
+    const g = group(tire, barrel, face, lip, cap);
+    for (let i = 0; i < 5; i++) for (const off of [-0.12, 0.12]) {
+      const sp = box(0.028, 0.155, 0.014, 0xdfe3e8, [0, 0, 0.095 * sd], { metal: 1, rough: 0.18 });
+      sp.geometry.translate(0, 0.125, 0); sp.rotation.z = i * Math.PI * 2 / 5 + off; g.add(sp);
     }
     g.position.set(x, WHEEL_R, z);
     spinners.push(g);
@@ -214,7 +220,7 @@ export function mount(host, opts = {}) {
     mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.06, 28), std(0x111827), [0, 0.02, 0.09]),
     mesh(new THREE.TorusGeometry(0.045, 0.008, 8, 28), std(0x38bdf8, { metal: 0.6 }), [0, 0.05, 0.09], [Math.PI / 2, 0, 0])
   );
-  port.position.set(2.05, 0.76, 0); port.rotation.z = -0.35;
+  port.position.set(2.04, 0.68, 0); port.rotation.z = -0.35;
   add('chargeport', port, [0.6, 0.4, 0]);
 
   const hv = group(
@@ -240,7 +246,7 @@ export function mount(host, opts = {}) {
   for (let i = 0; i < 12; i++) radiator.add(box(0.055, 0.005, 0.98, 0x94a3b8, [0, -0.16 + i * 0.029, 0]));
   radiator.position.set(2.06, 0.48, 0);
   const fan = mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.04, 24), std(0x1f2937), [1.98, 0.48, -0.2], [0, 0, Math.PI / 2]);
-  const reservoir = box(0.1, 0.12, 0.1, 0xf9a8d4, [1.75, 0.78, 0.45], { opacity: 0.75 });
+  const reservoir = box(0.1, 0.12, 0.1, 0xf9a8d4, [1.75, 0.74, 0.45], { opacity: 0.75 });
   const pump = cylX(0.04, 0.1, 0x0e7490, [1.88, 0.36, -0.3]);
   const hoses = group(
     tube([[2.03, 0.33, -0.3], [1.93, 0.36, -0.3]], 0.018, 0x38bdf8),
@@ -254,7 +260,7 @@ export function mount(host, opts = {}) {
     cylX(0.07, 0.22, 0x0891b2, [1.62, 0.38, -0.42], { metal: 0.6 }),
     box(0.02, 0.34, 0.95, 0x64748b, [2.12, 0.48, 0], { metal: 0.6 }),
     box(0.3, 0.25, 0.6, 0x155e75, [0.78, 0.7, 0.05], { metal: 0.3 }),
-    tube([[1.62, 0.45, -0.42], [1.4, 0.95, -0.3], [0.93, 0.72, -0.1]], 0.012, 0x67e8f9),
+    tube([[1.62, 0.45, -0.42], [1.4, 0.8, -0.3], [0.93, 0.72, -0.1]], 0.012, 0x67e8f9),
     tube([[1.73, 0.38, -0.42], [2.0, 0.4, -0.42], [2.11, 0.45, -0.38]], 0.012, 0x67e8f9)
   );
   add('climate', climate, [0.3, 0.25, -0.7]);
@@ -277,9 +283,9 @@ export function mount(host, opts = {}) {
   for (const sd of [1, -1]) {
     const z = sd * 0.6;
     const strut = group(
-      tube([[FRONT_X, 0.4, z], [FRONT_X - 0.02, 0.95, z - sd * 0.04]], 0.026, 0x9ca3af, { metal: 0.8 }),
-      helix(FRONT_X - 0.015, 0.62, 0.9, z - sd * 0.03, 0.075, 6, 0xeab308),
-      cylZ(0.09, 0.03, 0x334155, [FRONT_X - 0.02, 0.95, z - sd * 0.04]).rotateX(Math.PI / 2),
+      tube([[FRONT_X, 0.4, z], [FRONT_X - 0.02, 0.87, z - sd * 0.04]], 0.026, 0x9ca3af, { metal: 0.8 }),
+      helix(FRONT_X - 0.015, 0.6, 0.83, z - sd * 0.03, 0.075, 6, 0xeab308),
+      cylZ(0.09, 0.03, 0x334155, [FRONT_X - 0.02, 0.87, z - sd * 0.04]).rotateX(Math.PI / 2),
       tube([[FRONT_X, 0.24, z], [FRONT_X - 0.2, 0.25, sd * 0.25]], 0.018, 0x6b7280, { metal: 0.6 }),
       tube([[FRONT_X, 0.24, z], [FRONT_X + 0.18, 0.25, sd * 0.28]], 0.018, 0x6b7280, { metal: 0.6 }),
       mesh(new THREE.SphereGeometry(0.03, 12, 12), std(0x4b5563), [FRONT_X, 0.24, z])
@@ -324,8 +330,8 @@ export function mount(host, opts = {}) {
     motorToGear: [[1.35, 0.42, 0.2], [1.35, 0.42, -0.1]],
     gearToL: [[1.35, 0.4, -0.1], [1.35, 0.37, -0.4], [1.35, 0.33, -0.76]],
     gearToR: [[1.35, 0.4, -0.1], [1.35, 0.4, 0.15], [1.35, 0.37, 0.4], [1.35, 0.33, 0.76]],
-    type2ToPdm: [[2.08, 0.79, 0.09], [1.85, 0.82, 0.06], [1.56, 0.8, 0.05], [1.35, 0.79, 0.05]],
-    chademoToJb: [[2.08, 0.79, -0.09], [1.85, 0.82, -0.06], [1.5, 0.82, 0.0], [1.3, 0.78, 0.15]],
+    type2ToPdm: [[2.08, 0.74, 0.09], [1.85, 0.78, 0.06], [1.56, 0.8, 0.05], [1.35, 0.79, 0.05]],
+    chademoToJb: [[2.08, 0.74, -0.09], [1.85, 0.78, -0.06], [1.5, 0.8, 0.0], [1.3, 0.78, 0.15]],
     pdmTo12v: [[1.33, 0.77, 0.05], [1.55, 0.75, -0.3], [1.72, 0.7, -0.5]],
     coolant: [[2.03, 0.33, -0.3], [1.88, 0.36, -0.3], [1.65, 0.55, -0.2], [1.5, 0.78, -0.08], [1.25, 0.64, 0.0], [1.22, 0.45, 0.2], [1.6, 0.3, 0.32], [2.03, 0.45, 0.3], [2.06, 0.4, 0]]
   };
@@ -362,7 +368,9 @@ export function mount(host, opts = {}) {
   }
 
   /* ---------- state & visibility ---------- */
-  const st = { body: 'xray', explode: 0, explodeCur: 0, flow: null, cat: null, selected: null, spin: false };
+  const st = { body: 'solid', explode: 0, explodeCur: 0, flow: null, cat: null, selected: null, spin: true };
+  controls.autoRotate = true;
+  const xhint = host.querySelector('#m3dXhint');
 
   function applyVisibility() {
     for (const [id, p] of Object.entries(parts)) {
@@ -372,21 +380,26 @@ export function mount(host, opts = {}) {
       if (st.flow && !FLOW_DEF[st.flow].parts.includes(id)) f = Math.min(f, 0.15);
       if (st.selected && id !== st.selected) f = Math.min(f, 0.18);
       if (id === 'hvcables' && st.explodeCur > 0.04) f = 0;
-      if (id === 'body') {
-        f = st.body === 'hidden' ? 0 : st.body === 'solid' ? (st.selected && st.selected !== 'body' ? 0.25 : 1) / 0.13 : 1;
-        if (st.cat && st.cat !== 'body' && st.body !== 'solid') f *= 0.5;
-        bodyEdges.visible = st.body !== 'hidden';
-      }
+      if (id === 'body') f = st.body === 'hidden' ? 0 : 1;
       for (const m of p.mats) {
-        const o = Math.min(1, (m.userData.baseOpacity ?? 1) * f);
+        let o;
+        if (id === 'body') {
+          o = st.body === 'hidden' ? 0 : st.body === 'solid'
+            ? (st.selected && st.selected !== 'body' ? 0.25 : m.userData.solid ?? 1)
+            : (m.userData.xray ?? 0.15) * (st.cat && st.cat !== 'body' ? 0.5 : 1);
+        } else o = Math.min(1, (m.userData.baseOpacity ?? 1) * f);
         m.opacity = o;
         m.transparent = o < 1;
         m.depthWrite = o >= 1;
         const sel = id === st.selected;
-        if (m.emissive) m.emissive.set(sel ? (CATEGORIES[info.cat]?.color || '#ffffff') : 0x000000), m.emissiveIntensity = sel ? 0.45 : 0;
+        if (m.emissive) {
+          if (sel && id !== 'body') { m.emissive.set(CATEGORIES[info.cat]?.color || '#ffffff'); m.emissiveIntensity = 0.45; }
+          else { m.emissive.copy(m.userData.em0 || new THREE.Color(0)); m.emissiveIntensity = m.userData.ei0 ?? 1; }
+        }
       }
       p.pieces.forEach(pc => pc.obj.visible = f > 0.001);
     }
+    if (xhint) xhint.hidden = st.body !== 'solid';
   }
 
   /* ---------- picking & tooltip ---------- */
@@ -485,6 +498,7 @@ export function mount(host, opts = {}) {
 
   function select(id, fromModel) {
     st.selected = id && PARTS[id] ? id : null;
+    if (st.selected && st.selected !== 'body' && st.body === 'solid') setBody('xray');
     if (st.selected && fromModel !== 'list-nozoom') { /* keep camera, just highlight */ }
     applyVisibility(); renderPanel();
     if (st.selected && window.matchMedia('(max-width: 899px)').matches && !fromModel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -494,6 +508,15 @@ export function mount(host, opts = {}) {
     targetGoal = c;
     const dir = camera.position.clone().sub(controls.target).normalize();
     camGoal = c.clone().add(dir.multiplyScalar(id === 'body' ? 5.5 : 3.0));
+  }
+
+  const CAMS = { front: [1, 0.25, 0.32], side: [0.02, 0.18, 1], rear: [-1, 0.3, -0.35], top: [0.001, 1, 0.001] };
+  function setCam(name) {
+    const v = CAMS[name]; if (!v) return;
+    const dist = (name === 'side' || name === 'top' ? 6.4 : 5.4) * Math.max(1, Math.min(1.9, 1.35 / camera.aspect));
+    targetGoal = V(0, 0.6, 0);
+    camGoal = V(...v).normalize().multiplyScalar(dist).add(V(0, 0.6, 0));
+    if (st.spin) host.querySelector('[data-m3d="spin"]').click();
   }
 
   function setFlow(key) {
@@ -519,9 +542,10 @@ export function mount(host, opts = {}) {
     const d = b.dataset;
     if (d.body) setBody(d.body);
     else if (d.flow) setFlow(d.flow);
-    else if (d.cat !== undefined) { st.cat = d.cat || null; applyVisibility(); renderPanel(); }
+    else if (d.cat !== undefined) { st.cat = d.cat || null; if (st.cat && st.cat !== 'body' && st.body === 'solid') setBody('xray'); applyVisibility(); renderPanel(); }
     else if (d.part !== undefined) { select(d.part || null); if (d.part) focusPart(d.part); else { targetGoal = HOME_TARGET.clone(); camGoal = homeCam(); } }
     else if (d.taskdone) opts.onTaskDone && opts.onTaskDone(d.taskdone);
+    else if (d.cam) setCam(d.cam);
     else if (d.m3d === 'reset') { targetGoal = HOME_TARGET.clone(); camGoal = homeCam(); }
     else if (d.m3d === 'spin') { st.spin = !st.spin; controls.autoRotate = st.spin; b.classList.toggle('active', st.spin); }
     else if (d.m3d === 'focus' && st.selected) focusPart(st.selected);
@@ -529,9 +553,12 @@ export function mount(host, opts = {}) {
   };
   host.addEventListener('click', onClick);
   const explodeInput = host.querySelector('#m3dExplode');
-  const onExplode = () => { st.explode = +explodeInput.value; if (st.explode > 0 && st.flow) setFlow(st.flow); };
+  const onExplode = () => { st.explode = +explodeInput.value; if (st.explode > 0 && st.body === 'solid') setBody('xray'); if (st.explode > 0 && st.flow) setFlow(st.flow); };
   explodeInput.addEventListener('input', onExplode);
-  controls.addEventListener('start', () => { targetGoal = camGoal = null; });
+  controls.addEventListener('start', () => {
+    targetGoal = camGoal = null;
+    if (st.spin) { st.spin = false; controls.autoRotate = false; host.querySelector('[data-m3d="spin"]').classList.remove('active'); }
+  });
 
   /* ---------- loop ---------- */
   function resize() {
@@ -571,6 +598,7 @@ export function mount(host, opts = {}) {
   applyVisibility(); renderPanel(); frame();
 
   return {
+    setCam,
     refresh() { renderPanel(); },
     dispose() {
       alive = false; cancelAnimationFrame(raf); ro.disconnect();
@@ -579,6 +607,7 @@ export function mount(host, opts = {}) {
       flowParticles.forEach(p => p.mesh.material.dispose());
       disposables.forEach(d => d.dispose && d.dispose());
       grid.geometry.dispose(); grid.material.dispose(); ground.geometry.dispose(); ground.material.dispose();
+      envTex.dispose(); pmrem.dispose(); shadowTex.dispose(); shadow.geometry.dispose(); shadow.material.dispose();
       renderer.dispose(); renderer.forceContextLoss && renderer.forceContextLoss();
     }
   };

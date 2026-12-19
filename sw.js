@@ -1,6 +1,6 @@
 /* Offline support: app files are cached; data.gov.il lookups always go to the network. */
-const CACHE = 'carcare-v2';
-const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'icon.svg', 'manifest.webmanifest', 'parts-info.js', 'model3d.js'];
+const CACHE = 'carcare-v3';
+const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'icon.svg', 'manifest.webmanifest', 'parts-info.js', 'model3d.js', 'body3d.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

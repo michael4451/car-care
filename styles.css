@@ -205,3 +205,5 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
 .m3d-partlist button { font: inherit; font-size: .82rem; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: .3rem .55rem; cursor: pointer; text-align: left; }
 .m3d-partlist button:hover { border-color: var(--accent); }
 .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .35rem; vertical-align: middle; }
+.m3d-xhint { position: absolute; left: 50%; top: .6rem; transform: translateX(-50%); background: color-mix(in srgb, var(--panel) 85%, transparent);
+  border: 1px solid var(--line); padding: .25rem .7rem; border-radius: 999px; font-size: .78rem; pointer-events: none; z-index: 2; white-space: nowrap; }
