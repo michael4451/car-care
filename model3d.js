@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { PARTS, CATEGORIES, FLOWS } from './parts-info.js?v=6';
-import { buildLeafBody } from './body3d.js?v=6';
-import * as Custom from './custombody.js?v=6';
+import { PARTS, CATEGORIES, FLOWS } from './parts-info.js?v=7';
+import { buildLeafBody } from './body3d.js?v=7';
+import * as Custom from './custombody.js?v=7';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TIRE_PROFILE = [[0.214, -0.098], [0.25, -0.104], [0.29, -0.106], [0.31, -0.1], [0.321, -0.085], [0.324, -0.05], [0.324, 0.05], [0.321, 0.085], [0.31, 0.1], [0.29, 0.106], [0.25, 0.104], [0.214, 0.098]].map(([r, y]) => new THREE.Vector2(r, y));
@@ -73,6 +73,7 @@ export function mount(host, opts = {}) {
   controls.maxDistance = 12;
   controls.maxPolarAngle = Math.PI * 0.62;
   controls.autoRotateSpeed = 0.8;
+  if (/[?&]m3ddebug\b/.test(location.search)) window.__m3d = { THREE, scene, camera, controls, renderer };
   let targetGoal = null, camGoal = null, framed = false;
   // step the camera back on narrow (portrait) screens so the whole car fits
   const homeCam = () => HOME_TARGET.clone().add(HOME_CAM.clone().sub(HOME_TARGET).multiplyScalar(Math.max(1, Math.min(1.9, 1.35 / camera.aspect))));
@@ -168,12 +169,12 @@ export function mount(host, opts = {}) {
     const z = sd * TRACK;
     const tire = mesh(new THREE.LatheGeometry(TIRE_PROFILE, 56), std(0x1b1d21, { metal: 0, rough: 0.92, side: THREE.DoubleSide }), [0, 0, 0], [Math.PI / 2, 0, 0]);
     const barrel = cylZ(0.214, 0.19, 0x2b3038, [0, 0, 0], { metal: 0.7, rough: 0.35 }, 40);
-    const face = cylZ(0.205, 0.012, 0x24282f, [0, 0, 0.085 * sd], { metal: 0.6, rough: 0.4 }, 40);
+    const face = cylZ(0.205, 0.012, 0x3a3f47, [0, 0, 0.085 * sd], { metal: 0.3, rough: 0.45 }, 40);
     const lip = mesh(new THREE.TorusGeometry(0.21, 0.008, 8, 48), std(0xd9dde3, { metal: 1, rough: 0.15 }), [0, 0, 0.094 * sd]);
     const cap = cylZ(0.05, 0.02, 0x15181c, [0, 0, 0.096 * sd], { metal: 0.6 });
     const g = group(tire, barrel, face, lip, cap);
     for (let i = 0; i < 5; i++) for (const off of [-0.12, 0.12]) {
-      const sp = box(0.028, 0.155, 0.014, 0xdfe3e8, [0, 0, 0.095 * sd], { metal: 1, rough: 0.18 });
+      const sp = box(0.04, 0.155, 0.016, 0xd4d8de, [0, 0, 0.095 * sd], { metal: 0.55, rough: 0.28 });
       sp.geometry.translate(0, 0.125, 0); sp.rotation.z = i * Math.PI * 2 / 5 + off; g.add(sp);
     }
     g.position.set(x, WHEEL_R, z);
