@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { PARTS, CATEGORIES, FLOWS } from './parts-info.js?v=4';
-import { buildLeafBody } from './body3d.js?v=4';
+import { PARTS, CATEGORIES, FLOWS } from './parts-info.js?v=5';
+import { buildLeafBody } from './body3d.js?v=5';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TIRE_PROFILE = [[0.214, -0.098], [0.25, -0.104], [0.29, -0.106], [0.31, -0.1], [0.321, -0.085], [0.324, -0.05], [0.324, 0.05], [0.321, 0.085], [0.31, 0.1], [0.29, 0.106], [0.25, 0.104], [0.214, 0.098]].map(([r, y]) => new THREE.Vector2(r, y));
@@ -54,7 +54,9 @@ export function mount(host, opts = {}) {
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.0;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   stage.prepend(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -76,7 +78,13 @@ export function mount(host, opts = {}) {
   const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = envTex;
   scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 0.7));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(5, 8, 4); scene.add(sun);
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(3, 9, 4); scene.add(sun);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -3.5, right: 3.5, top: 3.5, bottom: -3.5, near: 1, far: 20 });
+  sun.shadow.bias = -0.0004; sun.shadow.radius = 4;
+  const shadowCatcher = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.ShadowMaterial({ opacity: 0.32 }));
+  shadowCatcher.rotation.x = -Math.PI / 2; shadowCatcher.position.y = 0.003; shadowCatcher.receiveShadow = true; scene.add(shadowCatcher);
   const fill = new THREE.DirectionalLight(0xbfdbfe, 0.5); fill.position.set(-6, 3, -5); scene.add(fill);
 
   // ground
@@ -135,6 +143,7 @@ export function mount(host, opts = {}) {
   /* ---------- body ---------- */
   const leaf = buildLeafBody();
   add('body', leaf.group, [0, 1.25, 0]);
+  const setBodyShadow = on => leaf.group.traverse(o => { if (o.isMesh) o.castShadow = on; });
 
   /* ---------- wheels, brakes, shafts ---------- */
   const corners = [[FRONT_X, 1], [FRONT_X, -1], [REAR_X, 1], [REAR_X, -1]];
@@ -151,6 +160,7 @@ export function mount(host, opts = {}) {
       sp.geometry.translate(0, 0.125, 0); sp.rotation.z = i * Math.PI * 2 / 5 + off; g.add(sp);
     }
     g.position.set(x, WHEEL_R, z);
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; });
     spinners.push(g);
     add('wheels', g, [0, 0, sd * 0.6]);
 
@@ -400,6 +410,7 @@ export function mount(host, opts = {}) {
       p.pieces.forEach(pc => pc.obj.visible = f > 0.001);
     }
     if (xhint) xhint.hidden = st.body !== 'solid';
+    setBodyShadow(st.body === 'solid' && st.explodeCur < 0.04);
   }
 
   /* ---------- picking & tooltip ---------- */
@@ -607,7 +618,7 @@ export function mount(host, opts = {}) {
       flowParticles.forEach(p => p.mesh.material.dispose());
       disposables.forEach(d => d.dispose && d.dispose());
       grid.geometry.dispose(); grid.material.dispose(); ground.geometry.dispose(); ground.material.dispose();
-      envTex.dispose(); pmrem.dispose(); shadowTex.dispose(); shadow.geometry.dispose(); shadow.material.dispose();
+      envTex.dispose(); pmrem.dispose(); shadowCatcher.geometry.dispose(); shadowCatcher.material.dispose(); shadowTex.dispose(); shadow.geometry.dispose(); shadow.material.dispose();
       renderer.dispose(); renderer.forceContextLoss && renderer.forceContextLoss();
     }
   };
