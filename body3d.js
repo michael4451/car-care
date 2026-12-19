@@ -306,58 +306,67 @@ export function buildLeafBody() {
   const projPts = (n, fn, off) => { const out = []; for (let i = 0; i <= n; i++) { const r = fn(i / n); const h = proj(r.o, r.d); out.push(h.p.clone().addScaledVector(h.n, off)); } return out; };
   const fromFront = (y, z) => ({ o: V3(3, y, z), d: V3(-1, 0, 0) });
 
-  /* ---- V-motion grille, chrome V and emblem ---- */
-  const gB = 0.45, gT = 0.745, gHW = 0.43;
-  const gTop = z => gT - 0.035 * (z / gHW) ** 2;
-  const gHalf = y => 0.06 + (gHW - 0.06) * Math.pow(Math.max(0, (y - gB) / (gT - gB)), 0.85);
-  const grilleMat = reg(new THREE.MeshPhysicalMaterial({ color: 0x0e1520, metalness: 0.5, roughness: 0.25, clearcoat: 1, envMapIntensity: 0.6, side: THREE.DoubleSide }), 0.3);
-  group.add(projPatch(30, 20, (u, v) => { const y = gB + v * (gT - gB); const z = (u * 2 - 1) * gHalf(y); return fromFront(Math.min(y, gTop(z)), z); }, 0.006, grilleMat));
-  for (let k = 1; k <= 6; k++) {           // the grille's layered pattern
-    const y = gB + 0.03 + k * (gT - gB - 0.05) / 7, hw = gHalf(y) - 0.02;
-    group.add(tube(projPts(20, t => fromFront(y, (t * 2 - 1) * hw), 0.011), 0.0035, chrome, 5));
+  const lampSpec = sd => ({
+    guide: new THREE.CatmullRomCurve3([V3(2.3, 0.752, sd * 0.47), V3(2.2, 0.76, sd * 0.62), V3(2.02, 0.79, sd * 0.76), V3(1.86, 0.83, sd * 0.84), V3(1.72, 0.865, sd * 0.87)]),
+    dirAt: u => V3(1 - 0.8 * u, 0.12, sd * (0.15 + 0.95 * u)).normalize(),
+    hAt: u => 0.075 + 0.03 * Math.sin(Math.min(1, u / 0.35) * Math.PI / 2) - 0.09 * smooth(0.3, 1, u)
+  });
+  /* ---- V-motion grille: wide at the top, narrowing to a V, inside a chrome V ---- */
+  const gB = 0.47, gC = 0.665, gT = 0.745, gHW = 0.46;
+  const gTop = z => gT - 0.03 * (z / gHW) ** 2;
+  const gHalf = y => y >= gC ? gHW : 0.03 + (gHW - 0.03) * Math.pow((y - gB) / (gC - gB), 1.1);
+  const grilleMat = reg(new THREE.MeshPhysicalMaterial({ color: 0x141c2a, metalness: 0.6, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.2, envMapIntensity: 0.7, side: THREE.DoubleSide }), 0.3);
+  group.add(projPatch(36, 26, (u, v) => { const y = gB + v * (gT - gB); const z = (u * 2 - 1) * gHalf(y); return fromFront(Math.min(y, gTop(z)), z); }, 0.006, grilleMat));
+  // subtle 3D pattern: rows of small dark-blue facets
+  const facet = reg(new THREE.MeshStandardMaterial({ color: 0x23324a, metalness: 0.7, roughness: 0.25 }), 0.3);
+  const facets = [];
+  for (let y = gB + 0.03; y < gT - 0.02; y += 0.026) for (let z = -gHalf(y) + 0.03; z < gHalf(y) - 0.02; z += 0.034) {
+    if (y > gTop(z) - 0.02) continue;
+    const h = proj(V3(3, y, z + ((Math.round(y / 0.026) % 2) ? 0.017 : 0)), V3(-1, 0, 0));
+    const f = new THREE.Object3D();
+    f.position.copy(h.p).addScaledVector(h.n, 0.009); f.lookAt(f.position.clone().add(h.n)); f.updateMatrix(); facets.push(f.matrix.clone());
   }
-  for (const sd of [1, -1]) {               // chrome V: from under the headlight, down the grille edge to the point
-    const pts = [];
-    for (let i = 0; i <= 20; i++) { const t = i / 20; const y = gB - 0.012 + t * (gT - 0.06 - gB + 0.012); pts.push(fromFront(y, sd * (gHalf(y) + 0.02))); }
-    const yc = gT - 0.06, zc = gHalf(yc) + 0.02;
-    for (let i = 1; i <= 8; i++) { const t = i / 8; pts.push(fromFront(yc - 0.06 * t * t, sd * (zc + 0.19 * t))); }
-    group.add(tube(projPts(28, t => pts[Math.round(t * (pts.length - 1))], 0.012), 0.008, chrome, 6));
+  { const im = new THREE.InstancedMesh(new THREE.CircleGeometry(0.009, 6), facet, facets.length); facets.forEach((m, k) => im.setMatrixAt(k, m)); im.computeBoundingSphere(); group.add(im); }
+  {                                          // chrome V: one strip under each headlight, down the grille edges to the point
+    const arm = sd => { const s = lampSpec(sd), out = []; for (let i = 10; i >= 1; i--) { const u = i / 10 * 0.32; const q = s.guide.getPoint(u); q.y -= 0.012 + s.hAt(u) + 0.016; const d = s.dirAt(u); const h = proj(q.clone().addScaledVector(d, 1.5), d.clone().negate()); out.push(h.p.clone().addScaledVector(h.n, 0.012)); } return out; };
+    const edge = sd => { const out = []; for (let i = 0; i <= 18; i++) { const y = gC - 0.004 - i / 18 * (gC - gB + 0.012); const r = fromFront(y, sd * (gHalf(Math.max(gB, y)) + 0.01)); const h = proj(r.o, r.d); out.push(h.p.clone().addScaledVector(h.n, 0.012)); } return out; };
+    const pts = [...arm(-1), ...edge(-1), ...edge(1).reverse(), ...arm(1).reverse()];
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 240, 0.012, 8), chrome));
   }
   {
-    const h = proj(V3(3, 0.69, 0), V3(-1, 0, 0));
+    const h = proj(V3(3, 0.695, 0), V3(-1, 0, 0));
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.008, 10, 36), chrome);
-    ring.position.copy(h.p).addScaledVector(h.n, 0.012); ring.lookAt(ring.position.clone().add(h.n)); group.add(ring);
+    ring.position.copy(h.p).addScaledVector(h.n, 0.014); ring.lookAt(ring.position.clone().add(h.n)); group.add(ring);
     const bar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.02, 0.008), chrome);
     bar.position.copy(ring.position); bar.lookAt(bar.position.clone().add(h.n)); group.add(bar);
   }
 
-  /* ---- headlights: swept from the grille back along the fender ---- */
+  /* ---- headlights: from the grille corner, sweeping up and back along the bonnet line ---- */
+  const smoked = reg(new THREE.MeshPhysicalMaterial({ color: 0x18202b, metalness: 0.4, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 0.9, side: THREE.DoubleSide }), 0.4);
   for (const sd of [1, -1]) {
-    const C = V3(2.06, 0.685, sd * 0.62), d = V3(0.62, 0.1, sd * 0.78), inward = V3(1, 0, -sd);
-    const F = viewFrame(C, d, inward);
-    const A0 = -0.34, A1 = 0.27;
-    const tAt = a => (a - A0) / (A1 - A0);
-    const top = a => 0.055 + 0.012 * tAt(a) - 0.035 * Math.max(0, tAt(a) - 0.82) / 0.18;
-    const hgt = a => 0.016 + 0.17 * Math.pow(tAt(a), 0.6);
-    const at = (u, v) => { const a = A0 + u * (A1 - A0); return F(a, top(a) - hgt(a) * v); };
-    group.add(projPatch(48, 10, at, 0.006, lamp));
-    group.add(projPatch(40, 6, (u, v) => at(0.18 + u * 0.78, 0.22 + 0.5 * v), 0.01, lampInner));
+    const { guide, dirAt, hAt } = lampSpec(sd);
+    const at = (u, v) => { const q = guide.getPoint(u); q.y -= 0.012 + hAt(u) * v; const d = dirAt(u); return { o: q.clone().addScaledVector(d, 1.5), d: d.negate() }; };
+    group.add(projPatch(48, 10, at, 0.006, smoked));
+    group.add(projPatch(36, 4, (u, v) => at(0.06 + u * 0.5, 0.25 + 0.3 * v), 0.009, chrome));          // reflector
     const outline = [...projPts(40, t => at(t, 0), 0.008), ...projPts(40, t => at(1 - t, 1), 0.008)];
     outline.push(outline[0].clone());
-    group.add(tube(outline, 0.0045, blackTrim, 5));
-    group.add(tube(projPts(36, t => at(0.08 + t * 0.9, 0.9), 0.013), 0.007, drl, 6));   // LED signature
-    for (const [u, r] of [[0.62, 0.026], [0.82, 0.03]]) {
-      const h = proj(at(u, 0.48).o, at(u, 0.48).d);
-      const lens = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), chrome);
-      lens.position.copy(h.p).addScaledVector(h.n, 0.002); group.add(lens);
+    group.add(tube(outline, 0.004, blackTrim, 5));
+    // LED signature: up the inner end, then along the bottom
+    const led = [...projPts(6, t => at(0.025, 0.2 + 0.65 * t), 0.012), ...projPts(30, t => at(0.025 + t * 0.85, 0.85), 0.012)];
+    group.add(tube(led, 0.0065, drl, 6));
+    for (const [u, r] of [[0.13, 0.026], [0.3, 0.022]]) {
+      const h = proj(at(u, 0.42).o, at(u, 0.42).d);
+      const lens = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), lampInner);
+      lens.position.copy(h.p).addScaledVector(h.n, 0.004); group.add(lens);
     }
   }
 
-  /* ---- lower front: fog lights with chrome surrounds, plate ---- */
+  /* ---- fog lights in black housings at the bumper corners ---- */
   for (const sd of [1, -1]) {
-    const fog = projPatch(12, 4, (u, v) => fromFront(0.3 + v * 0.05, sd * (0.5 + u * 0.16)), 0.01, lampInner);
-    group.add(fog);
-    group.add(tube(projPts(16, t => fromFront(0.3 + 0.06 * Math.sin(t * Math.PI), sd * (0.47 + t * 0.22)), 0.014), 0.006, chrome, 5));
+    const dir = V3(0.75, 0, sd * 0.66).normalize();
+    const ray = (y, z) => ({ o: V3(2.1, y, z).addScaledVector(dir, 1.5), d: dir.clone().negate() });
+    group.add(projPatch(14, 4, (u, v) => ray(0.335 + v * 0.075, sd * (0.5 + u * 0.24)), 0.007, blackTrim));
+    group.add(projPatch(10, 2, (u, v) => ray(0.36 + v * 0.025, sd * (0.55 + u * 0.15)), 0.011, drl));
   }
   {
     const h = proj(V3(3, 0.385, 0), V3(-1, 0, 0));

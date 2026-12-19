@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { PARTS, CATEGORIES, FLOWS } from './parts-info.js?v=7';
-import { buildLeafBody } from './body3d.js?v=7';
-import * as Custom from './custombody.js?v=7';
+import { PARTS, CATEGORIES, FLOWS } from './parts-info.js?v=8';
+import { buildLeafBody } from './body3d.js?v=8';
+import * as Custom from './custombody.js?v=8';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TIRE_PROFILE = [[0.214, -0.098], [0.25, -0.104], [0.29, -0.106], [0.31, -0.1], [0.321, -0.085], [0.324, -0.05], [0.324, 0.05], [0.321, 0.085], [0.31, 0.1], [0.29, 0.106], [0.25, 0.104], [0.214, 0.098]].map(([r, y]) => new THREE.Vector2(r, y));
@@ -173,8 +173,8 @@ export function mount(host, opts = {}) {
     const lip = mesh(new THREE.TorusGeometry(0.21, 0.008, 8, 48), std(0xd9dde3, { metal: 1, rough: 0.15 }), [0, 0, 0.094 * sd]);
     const cap = cylZ(0.05, 0.02, 0x15181c, [0, 0, 0.096 * sd], { metal: 0.6 });
     const g = group(tire, barrel, face, lip, cap);
-    for (let i = 0; i < 5; i++) for (const off of [-0.12, 0.12]) {
-      const sp = box(0.04, 0.155, 0.016, 0xd4d8de, [0, 0, 0.095 * sd], { metal: 0.55, rough: 0.28 });
+    for (let i = 0; i < 5; i++) for (const off of [-0.15, 0.15]) {
+      const sp = box(0.024, 0.155, 0.016, 0xd4d8de, [0, 0, 0.095 * sd], { metal: 0.55, rough: 0.28 });
       sp.geometry.translate(0, 0.125, 0); sp.rotation.z = i * Math.PI * 2 / 5 + off; g.add(sp);
     }
     g.position.set(x, WHEEL_R, z);
