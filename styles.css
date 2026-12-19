@@ -46,7 +46,7 @@ a { color: var(--accent); }
 
 .tabs {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 6;
-  display: grid; grid-template-columns: repeat(8, 1fr);
+  display: grid; grid-template-columns: repeat(9, 1fr);
   background: var(--panel); border-top: 1px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -174,3 +174,34 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
 .light-tile { display: grid; grid-template-columns: 64px 1fr; gap: .7rem; align-items: start; }
 .light-icon { font-size: 1.1rem; font-weight: 800; text-align: center; padding: .5rem .2rem; border-radius: 10px; background: var(--panel); }
 .light-icon.red { color: var(--bad); } .light-icon.amber { color: var(--warn); } .light-icon.green { color: var(--ok); }
+
+/* ---------- 3D model ---------- */
+.m3d-card { padding-bottom: .6rem; }
+.m3d-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .6rem; }
+.m3d-toolbar .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.m3d-toolbar .seg button { font: inherit; font-size: .85rem; background: transparent; color: var(--muted); border: 0; padding: .3rem .65rem; cursor: pointer; }
+.m3d-toolbar .seg button.on { background: var(--accent); color: #fff; }
+.m3d-explode { display: inline-flex; align-items: center; gap: .4rem; margin: 0; color: var(--text); font-size: .85rem; }
+.m3d-explode input { width: 130px; padding: 0; accent-color: var(--accent); }
+.chip { font: inherit; font-size: .82rem; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); padding: .28rem .65rem; border-radius: 999px; cursor: pointer; }
+.chip.active, .btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.m3d-wrap { display: grid; gap: 1rem; }
+@media (min-width: 900px) { .m3d-wrap { grid-template-columns: minmax(0, 1.9fr) minmax(280px, 1fr); } .m3d-panel { max-height: 64vh; overflow-y: auto; } }
+.m3d-stage { position: relative; height: 64vh; min-height: 340px; border-radius: 12px; overflow: hidden; touch-action: none;
+  background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--accent) 14%, var(--panel-2)), var(--panel-2) 70%); }
+@media (max-width: 899px) { .m3d-stage { height: 52vh; } }
+.m3d-stage canvas { display: block; width: 100% !important; height: 100% !important; }
+.m3d-tip { position: absolute; pointer-events: none; background: var(--text); color: var(--bg); font-size: .8rem; font-weight: 600; padding: .2rem .5rem; border-radius: 8px; white-space: nowrap; z-index: 2; }
+.m3d-hint { position: absolute; right: .6rem; bottom: .5rem; font-size: .72rem; color: var(--muted); pointer-events: none; }
+.m3d-flowbox { position: absolute; left: .6rem; top: .6rem; max-width: min(290px, 80%); background: color-mix(in srgb, var(--panel) 92%, transparent);
+  border: 1px solid var(--line); border-radius: 12px; padding: .5rem .65rem; font-size: .76rem; z-index: 2; }
+.m3d-flowbox ol { margin: .35rem 0 .5rem; padding-left: 1.1rem; }
+.m3d-flowbox li { margin: .15rem 0; }
+.m3d-left { position: relative; min-width: 0; }
+@media (max-width: 599px) { .m3d-flowbox { position: static; max-width: none; margin-top: .6rem; font-size: .82rem; } .m3d-hint { display: none; } .m3d-stage { height: 46vh; } }
+.m3d-panel h4 { margin: .8rem 0 .2rem; font-size: .9rem; }
+.m3d-panel p { margin: .15rem 0 .4rem; font-size: .9rem; }
+.m3d-partlist { display: flex; flex-wrap: wrap; gap: .35rem; }
+.m3d-partlist button { font: inherit; font-size: .82rem; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: .3rem .55rem; cursor: pointer; text-align: left; }
+.m3d-partlist button:hover { border-color: var(--accent); }
+.dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .35rem; vertical-align: middle; }

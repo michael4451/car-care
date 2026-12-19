@@ -575,9 +575,18 @@ const views = {
     </section>`;
   },
 
+  model() {
+    return `<section class="card m3d-card"><div class="card-head"><h2>🧩 Your car in 3D</h2><span class="muted small">Schematic model, roughly to scale</span></div>
+      <div id="model3d"><div class="empty">Loading the 3D model…</div></div></section>`;
+  },
+
   info() {
     const r = S.recalls;
     return `
+    <section class="card">
+      <div class="card-head"><h2>🧩 How it all works</h2><button class="btn primary small" data-go="model">Open 3D model →</button></div>
+      <p class="muted small">Explore the battery, motor, brakes, suspension and more in an interactive 3D model. Tap any part to learn what it does and what to look after.</p>
+    </section>` + `
     <section class="card">
       <div class="card-head"><h2>🚨 Recalls</h2><button class="btn primary small" data-act="recalls">Check recalls</button></div>
       <p class="muted small">Live from the Israeli Ministry of Transport open data. ${plateNum() ? 'Checks your plate for recalls that have not been done yet.' : 'Add your plate in the <a href="#settings">Car tab</a> to check your car specifically.'} Recall repairs are free at Nissan (Carasso, *6020).</p>
@@ -673,10 +682,42 @@ function sohChart() {
 }
 
 /* ---------- render & events ---------- */
+let model3d = null, model3dLoading = false;
+function taskInfoFor(id) {
+  const t = S.tasks.find(x => x.id === id);
+  return t ? { id, name: t.name, ...taskStatus(t) } : null;
+}
+function mountModel() {
+  const el = $('#model3d');
+  if (!el || model3d || model3dLoading) return;
+  model3dLoading = true;
+  import('./model3d.js').then(m => {
+    model3dLoading = false;
+    if (VIEW !== 'model' || !$('#model3d')) return;
+    model3d = m.mount($('#model3d'), {
+      taskInfo: taskInfoFor,
+      onTaskDone: markTaskDone,
+      onReport: name => { editIssue(); $('#f_title').value = name + ': '; $('#f_title').focus(); }
+    });
+  }).catch(err => {
+    model3dLoading = false;
+    console.error(err);
+    const e = $('#model3d');
+    if (e) e.innerHTML = '<div class="empty">Could not load the 3D engine. It needs an internet connection the first time you open it.</div>';
+  });
+}
+
 function render() {
   if (!views[VIEW]) VIEW = 'home';
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === VIEW));
-  $('#view').innerHTML = views[VIEW]();
+  if (VIEW === 'model' && model3d && $('#model3d')) {
+    // keep the live 3D scene; just refresh the info panel
+    model3d.refresh();
+  } else {
+    if (model3d) { model3d.dispose(); model3d = null; }
+    $('#view').innerHTML = views[VIEW]();
+    if (VIEW === 'model') mountModel();
+  }
   $('#carTitle').textContent = S.car.nickname || 'Car Care';
   $('#carSub').textContent = `${S.car.year} ${S.car.make} ${S.car.model} ${S.car.trim || ''}`.trim();
   $('#odoTop').textContent = fmtKm(odo());
