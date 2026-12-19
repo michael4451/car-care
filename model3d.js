@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { PARTS, CATEGORIES, FLOWS } from './parts-info.js?v=8';
-import { buildLeafBody } from './body3d.js?v=8';
-import * as Custom from './custombody.js?v=8';
+import { PARTS, CATEGORIES, FLOWS } from './parts-info.js?v=10';
+import { buildLeafBody, AXLE_SHIFT } from './body3d.js?v=10';
+import * as Custom from './custombody.js?v=10';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TIRE_PROFILE = [[0.214, -0.098], [0.25, -0.104], [0.29, -0.106], [0.31, -0.1], [0.321, -0.085], [0.324, -0.05], [0.324, 0.05], [0.321, 0.085], [0.31, 0.1], [0.29, 0.106], [0.25, 0.104], [0.214, 0.098]].map(([r, y]) => new THREE.Vector2(r, y));
@@ -149,6 +149,7 @@ export function mount(host, opts = {}) {
 
   /* ---------- body ---------- */
   const leaf = buildLeafBody();
+  leaf.group.position.x = AXLE_SHIFT;
   add('body', leaf.group, [0, 1.25, 0]);
   let bodyGroup = leaf.group, custom = null;   // custom = { outer, orient, name }
   const setBodyShadow = on => bodyGroup.traverse(o => { if (o.isMesh) o.castShadow = on; });
